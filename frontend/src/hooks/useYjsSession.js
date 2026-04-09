@@ -55,6 +55,7 @@ export function useYjsSession(sessionId) {
   const [status, setStatus]          = useState("connecting");
   const [userCount, setUserCount]    = useState(1);
   const [language, setLanguageState] = useState("javascript");
+  const [meta, setMetaState]         = useState({});
   const [awareness, setAwareness]    = useState(null);
   const [yjsReady, setYjsReady]      = useState(false);
 
@@ -94,7 +95,11 @@ export function useYjsSession(sessionId) {
     provider.once("sync", () => setYjsReady(true));
 
     const onAwarenessChange = () => {
-      setUserCount(provider.awareness.getStates().size);
+      const uniqueUsers = new Set();
+      provider.awareness.getStates().forEach((state, clientId) => {
+        uniqueUsers.add(state?.user?.clientId || clientId);
+      });
+      setUserCount(uniqueUsers.size);
     };
     provider.awareness.on("change", onAwarenessChange);
     onAwarenessChange();
@@ -102,6 +107,7 @@ export function useYjsSession(sessionId) {
     const onMetaChange = () => {
       const lang = ymeta.get("language");
       if (lang) setLanguageState(lang);
+      setMetaState(Object.fromEntries(ymeta.entries()));
     };
     ymeta.observe(onMetaChange);
     onMetaChange();
@@ -119,6 +125,10 @@ export function useYjsSession(sessionId) {
     ymetaRef.current?.set("language", lang);
   }, []);
 
+  const setMeta = useCallback((key, value) => {
+    ymetaRef.current?.set(key, value);
+  }, []);
+
   return {
     ydoc:      ydocRef.current,
     ytext:     ytextRef.current,
@@ -128,7 +138,9 @@ export function useYjsSession(sessionId) {
     status,
     userCount,
     language,
+    meta,
     setLanguage,
     user: userRef.current,
+    setMeta,
   };
 }

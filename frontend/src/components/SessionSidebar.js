@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { useSessionHistory } from "../hooks/useSessionHistory";
+import { getHistory, renameSession, removeSession } from "../hooks/sessionHistory";
 
 const LANG_COLOUR = {
   javascript: "#f59e0b",
@@ -26,7 +26,6 @@ function timeAgo(ts) {
 }
 
 export default function SessionSidebar({ currentSessionId, onNavigate }) {
-  const { getHistory, renameSession, removeSession } = useSessionHistory();
   const [entries, setEntries]     = useState([]);
   const [editingId, setEditingId] = useState(null);
   const [editValue, setEditValue] = useState("");

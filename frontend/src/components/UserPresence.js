@@ -10,11 +10,16 @@ export default function UserPresence({ awareness, selfClientId }) {
     if (!awareness) return;
 
     const update = () => {
-      const next = [];
-      awareness.getStates().forEach((state) => {
-        if (state?.user) next.push(state.user);
+      const dedupedUsers = new Map();
+      awareness.getStates().forEach((state, awarenessClientId) => {
+        if (!state?.user) return;
+        const stableUserId = state.user.clientId || String(awarenessClientId);
+        dedupedUsers.set(stableUserId, {
+          ...state.user,
+          awarenessClientId: String(awarenessClientId),
+        });
       });
-      setUsers(next);
+      setUsers(Array.from(dedupedUsers.values()));
     };
 
     awareness.on("change", update);
@@ -28,7 +33,7 @@ export default function UserPresence({ awareness, selfClientId }) {
     <div style={styles.row}>
       {users.map((u) => (
         <div
-          key={u.clientId}
+          key={u.awarenessClientId}
           title={u.clientId === selfClientId ? `${u.name} (you)` : u.name}
           style={{
             ...styles.pill,

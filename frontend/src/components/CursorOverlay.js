@@ -14,20 +14,24 @@ export default function CursorOverlay({ awareness, editor, selfClientId }) {
       if (!model) return;
 
       const next = [];
-      awareness.getStates().forEach((state) => {
+      const seenUsers = new Set();
+      awareness.getStates().forEach((state, awarenessClientId) => {
         if (!state?.user || state.user.clientId === selfClientId) return;
         if (!state.cursor) return;
+        const stableUserId = state.user.clientId || String(awarenessClientId);
+        if (seenUsers.has(stableUserId)) return;
 
         try {
           const pos    = model.getPositionAt(state.cursor.anchor);
           const coords = editor.getScrolledVisiblePosition(pos);
           if (!coords) return;
+          seenUsers.add(stableUserId);
           next.push({
-            id:     state.user.clientId,
+            id:     stableUserId,
             name:   state.user.name,
             colour: state.user.colour,
-            x:      coords.left,
-            y:      coords.top - 22,
+            x:      coords.left + 12,
+            y:      coords.top + 2,
           });
         } catch (_) {}
       });
@@ -38,12 +42,16 @@ export default function CursorOverlay({ awareness, editor, selfClientId }) {
     awareness.on("change", update);
     const d1 = editor.onDidScrollChange(update);
     const d2 = editor.onDidChangeCursorPosition(update);
+    const d3 = editor.onDidLayoutChange(update);
+    const d4 = editor.onDidChangeModelContent(update);
     update();
 
     return () => {
       awareness.off("change", update);
       d1.dispose();
       d2.dispose();
+      d3.dispose();
+      d4.dispose();
     };
   }, [awareness, editor, selfClientId]);
 

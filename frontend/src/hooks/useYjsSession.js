@@ -11,55 +11,73 @@ const USER_COLOURS = [
   "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16",
 ];
 
-const ADJECTIVES = ["Swift", "Bold", "Calm", "Eager", "Bright", "Sharp", "Quick", "Keen"];
-const ANIMALS    = ["Fox", "Owl", "Bear", "Hawk", "Wolf", "Lion", "Deer", "Lynx"];
-
-function randomName() {
-  const adj  = ADJECTIVES[Math.floor(Math.random() * ADJECTIVES.length)];
-  const noun = ANIMALS[Math.floor(Math.random() * ANIMALS.length)];
-  return `${adj}${noun}`;
-}
+const USER_PROFILE_KEY = "collab-ide-user-profile";
+const USER_CLIENT_ID_KEY = "collab-ide-user-client-id";
 
 function randomColour() {
   return USER_COLOURS[Math.floor(Math.random() * USER_COLOURS.length)];
 }
 
-// Persist identity in sessionStorage — same tab keeps same user on refresh.
-// Two different tabs still get different identities.
-function getOrCreateUser() {
+function readStoredProfile() {
   try {
-    const stored = sessionStorage.getItem("collab-ide-user");
-    if (stored) return JSON.parse(stored);
-    const user = {
-      name:     randomName(),
-      colour:   randomColour(),
-      clientId: Math.random().toString(36).slice(2, 8),
-    };
-    sessionStorage.setItem("collab-ide-user", JSON.stringify(user));
-    return user;
+    return JSON.parse(sessionStorage.getItem(USER_PROFILE_KEY) || "null");
   } catch {
-    return {
-      name:     randomName(),
-      colour:   randomColour(),
-      clientId: Math.random().toString(36).slice(2, 8),
-    };
+    return null;
+  }
+}
+
+function getOrCreateClientId() {
+  try {
+    const stored = sessionStorage.getItem(USER_CLIENT_ID_KEY);
+    if (stored) return stored;
+
+    const clientId = Math.random().toString(36).slice(2, 8);
+    sessionStorage.setItem(USER_CLIENT_ID_KEY, clientId);
+    return clientId;
+  } catch {
+    return Math.random().toString(36).slice(2, 8);
+  }
+}
+
+function buildUser() {
+  const profile = readStoredProfile();
+  return {
+    name: profile?.name || "",
+    colour: profile?.colour || randomColour(),
+    clientId: getOrCreateClientId(),
+  };
+}
+
+function persistUserProfile(user) {
+  try {
+    sessionStorage.setItem(
+      USER_PROFILE_KEY,
+      JSON.stringify({ name: user.name, colour: user.colour })
+    );
+  } catch {
+    // ignore storage failures
   }
 }
 
 export function useYjsSession(sessionId) {
-  const ydocRef     = useRef(null);
+  const ydocRef = useRef(null);
   const providerRef = useRef(null);
-  const ytextRef    = useRef(null);
-  const ymetaRef    = useRef(null);
+  const ytextRef = useRef(null);
+  const ymetaRef = useRef(null);
 
-  const [status, setStatus]          = useState("connecting");
-  const [userCount, setUserCount]    = useState(1);
+  const [status, setStatus] = useState("connecting");
+  const [userCount, setUserCount] = useState(1);
   const [language, setLanguageState] = useState("javascript");
-  const [meta, setMetaState]         = useState({});
-  const [awareness, setAwareness]    = useState(null);
-  const [yjsReady, setYjsReady]      = useState(false);
+  const [meta, setMetaState] = useState({});
+  const [awareness, setAwareness] = useState(null);
+  const [yjsReady, setYjsReady] = useState(false);
+  const [user, setUser] = useState(buildUser);
 
-  const userRef = useRef(getOrCreateUser());
+  const userRef = useRef(user);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -79,36 +97,38 @@ export function useYjsSession(sessionId) {
     providerRef.current = provider;
 
     provider.awareness.setLocalStateField("user", {
-      name:     userRef.current.name,
-      colour:   userRef.current.colour,
+      name: userRef.current.name,
+      colour: userRef.current.colour,
       clientId: userRef.current.clientId,
     });
 
     setAwareness(provider.awareness);
 
-    provider.on("status", ({ status: s }) => {
-      if (s === "connected")         setStatus("connected");
-      else if (s === "disconnected") setStatus("disconnected");
-      else                           setStatus("connecting");
+    provider.on("status", ({ status: nextStatus }) => {
+      if (nextStatus === "connected") setStatus("connected");
+      else if (nextStatus === "disconnected") setStatus("disconnected");
+      else setStatus("connecting");
     });
 
     provider.once("sync", () => setYjsReady(true));
 
     const onAwarenessChange = () => {
       const uniqueUsers = new Set();
-      provider.awareness.getStates().forEach((state, clientId) => {
-        uniqueUsers.add(state?.user?.clientId || clientId);
+      provider.awareness.getStates().forEach((state, awarenessClientId) => {
+        uniqueUsers.add(state?.user?.clientId || awarenessClientId);
       });
       setUserCount(uniqueUsers.size);
     };
+
     provider.awareness.on("change", onAwarenessChange);
     onAwarenessChange();
 
     const onMetaChange = () => {
-      const lang = ymeta.get("language");
-      if (lang) setLanguageState(lang);
+      const nextLanguage = ymeta.get("language");
+      if (nextLanguage) setLanguageState(nextLanguage);
       setMetaState(Object.fromEntries(ymeta.entries()));
     };
+
     ymeta.observe(onMetaChange);
     onMetaChange();
 
@@ -117,22 +137,42 @@ export function useYjsSession(sessionId) {
       provider.awareness.off("change", onAwarenessChange);
       provider.destroy();
       ydoc.destroy();
+      providerRef.current = null;
+      ydocRef.current = null;
+      ytextRef.current = null;
+      ymetaRef.current = null;
+      setAwareness(null);
+      setMetaState({});
       setYjsReady(false);
     };
   }, [sessionId]);
 
-  const setLanguage = useCallback((lang) => {
-    ymetaRef.current?.set("language", lang);
+  const setLanguage = useCallback((nextLanguage) => {
+    ymetaRef.current?.set("language", nextLanguage);
   }, []);
 
   const setMeta = useCallback((key, value) => {
     ymetaRef.current?.set(key, value);
   }, []);
 
+  const setUserName = useCallback((name) => {
+    const trimmed = name.trim();
+    setUser((currentUser) => {
+      const nextUser = { ...currentUser, name: trimmed };
+      persistUserProfile(nextUser);
+      providerRef.current?.awareness.setLocalStateField("user", {
+        name: nextUser.name,
+        colour: nextUser.colour,
+        clientId: nextUser.clientId,
+      });
+      return nextUser;
+    });
+  }, []);
+
   return {
-    ydoc:      ydocRef.current,
-    ytext:     ytextRef.current,
-    provider:  providerRef.current,
+    ydoc: ydocRef.current,
+    ytext: ytextRef.current,
+    provider: providerRef.current,
     awareness,
     yjsReady,
     status,
@@ -140,7 +180,8 @@ export function useYjsSession(sessionId) {
     language,
     meta,
     setLanguage,
-    user: userRef.current,
+    user,
+    setUserName,
     setMeta,
   };
 }

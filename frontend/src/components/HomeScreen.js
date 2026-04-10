@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { getHistory, removeSession } from "../hooks/sessionHistory";
+import { getHistory, removeSession, subscribeHistory } from "../hooks/sessionHistory";
 
 export default function HomeScreen({ onCreate, onJoin }) {
   const [joinId, setJoinId]       = useState("");
@@ -10,7 +10,11 @@ export default function HomeScreen({ onCreate, onJoin }) {
   const [error, setError]         = useState("");
   const [history, setHistory]     = useState([]);
 
-  useEffect(() => { setHistory(getHistory()); }, []);
+  useEffect(() => {
+    const refresh = () => setHistory(getHistory());
+    refresh();
+    return subscribeHistory(refresh);
+  }, []);
 
   const handleCreate = () => {
     onCreate({

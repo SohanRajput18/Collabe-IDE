@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useCallback, useState } from "react";
 import Editor from "@monaco-editor/react";
 import { MonacoBinding } from "y-monaco";
 import { useYjsSession } from "../hooks/useYjsSession";
-import { upsertSession } from "../hooks/sessionHistory";
+import { touchSession, upsertSession } from "../hooks/sessionHistory";
 import Toolbar from "./Toolbar";
 import StatusBar from "./StatusBar";
 import CursorOverlay from "./CursorOverlay";
@@ -83,26 +83,33 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
     setLanguage,
     setMeta,
     user,
+    setUserName,
   } = useYjsSession(sessionId);
 
   const editorRef = useRef(null);
   const monacoRef = useRef(null);
   const bindingRef = useRef(null);
+  const touchTimeoutRef = useRef(null);
 
   const [pwGate, setPwGate] = useState(false);
   const [pwInput, setPwInput] = useState("");
   const [pwError, setPwError] = useState("");
   const [accessGranted, setAccessGranted] = useState(false);
+  const [nameInput, setNameInput] = useState("");
+  const [nameError, setNameError] = useState("");
 
   const sessionPassword = meta.password || null;
   const storedPassword = sessionStorage.getItem(`collab-ide-pw-${sessionId}`) || "";
   const isOwner = sessionStorage.getItem(`collab-ide-owner-${sessionId}`) === "true";
+  const needsUserName = !user?.name?.trim();
 
   useEffect(() => {
     setPwGate(false);
     setPwInput("");
     setPwError("");
     setAccessGranted(false);
+    setNameInput(user?.name || "");
+    setNameError("");
   }, [sessionId]);
 
   useEffect(() => {
@@ -142,15 +149,27 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
     }
   };
 
+  const submitUserName = () => {
+    const trimmed = nameInput.trim();
+    if (!trimmed) {
+      setNameError("Enter your name to join the session");
+      return;
+    }
+    setUserName(trimmed);
+    setNameError("");
+  };
+
   const tryBind = useCallback(() => {
     if (!editorRef.current || !monacoRef.current || !ytext || !yjsReady) return;
     if (bindingRef.current) return;
+    const model = editorRef.current.getModel();
+    if (!model) return;
     if (ytext.length === 0) {
       ytext.insert(0, STARTER[language] ?? STARTER.javascript);
     }
     bindingRef.current = new MonacoBinding(
       ytext,
-      editorRef.current.getModel(),
+      model,
       new Set([editorRef.current]),
       awareness
     );
@@ -160,15 +179,84 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
     tryBind();
   }, [tryBind]);
 
-  useEffect(() => () => {
+  useEffect(() => {
     bindingRef.current?.destroy();
-  }, []);
+    bindingRef.current = null;
+
+    return () => {
+      bindingRef.current?.destroy();
+      bindingRef.current = null;
+      if (touchTimeoutRef.current) {
+        clearTimeout(touchTimeoutRef.current);
+        touchTimeoutRef.current = null;
+      }
+    };
+  }, [sessionId]);
 
   useEffect(() => {
     if (sessionId && language) {
       upsertSession({ sessionId, language });
     }
   }, [sessionId, language]);
+
+  useEffect(() => {
+    if (!editorRef.current || !awareness || !user?.clientId) return;
+
+    const editor = editorRef.current;
+
+    const updateCursorPresence = () => {
+      const selection = editor.getSelection();
+      const model = editor.getModel();
+      if (!selection || !model) return;
+
+      awareness.setLocalStateField("cursor", {
+        anchor: model.getOffsetAt(selection.getStartPosition()),
+        head: model.getOffsetAt(selection.getEndPosition()),
+      });
+    };
+
+    const clearCursorPresence = () => {
+      awareness.setLocalStateField("cursor", null);
+    };
+
+    const onCursorMove = editor.onDidChangeCursorSelection(updateCursorPresence);
+    const onFocus = editor.onDidFocusEditorText(updateCursorPresence);
+    const onBlur = editor.onDidBlurEditorText(clearCursorPresence);
+
+    updateCursorPresence();
+
+    return () => {
+      onCursorMove.dispose();
+      onFocus.dispose();
+      onBlur.dispose();
+      clearCursorPresence();
+    };
+  }, [awareness, sessionId, user?.clientId]);
+
+  useEffect(() => {
+    if (!editorRef.current || !sessionId) return;
+
+    const editor = editorRef.current;
+    const scheduleTouch = () => {
+      if (touchTimeoutRef.current) clearTimeout(touchTimeoutRef.current);
+      touchTimeoutRef.current = setTimeout(() => {
+        touchSession(sessionId, { language });
+        touchTimeoutRef.current = null;
+      }, 150);
+    };
+
+    const subscription = editor.onDidChangeModelContent((event) => {
+      if (!event.isFlush) scheduleTouch();
+    });
+
+    return () => {
+      subscription.dispose();
+      if (touchTimeoutRef.current) {
+        clearTimeout(touchTimeoutRef.current);
+        touchTimeoutRef.current = null;
+      }
+    };
+  }, [language, sessionId]);
 
   const handleSidebarNavigate = (newSessionId) => {
     window.history.pushState({}, "", `/session/${newSessionId}`);
@@ -183,6 +271,7 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
 
   const handleLanguageChange = useCallback((lang) => {
     setLanguage(lang);
+    touchSession(sessionId, { language: lang });
     if (ytext && editorRef.current) {
       const current = editorRef.current.getValue().trim();
       const isDefault = Object.values(STARTER).some((sample) => sample.trim() === current);
@@ -192,6 +281,34 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
       }
     }
   }, [setLanguage, ytext]);
+
+  if (needsUserName) {
+    return (
+      <div style={styles.pwPage}>
+        <div style={styles.pwCard}>
+          <div style={styles.pwLock}>Name</div>
+          <p style={styles.pwTitle}>Enter your name before joining this session</p>
+          <input
+            autoFocus
+            type="text"
+            placeholder="Your name"
+            value={nameInput}
+            onChange={(e) => {
+              setNameInput(e.target.value);
+              setNameError("");
+            }}
+            onKeyDown={(e) => e.key === "Enter" && submitUserName()}
+            style={styles.pwInput}
+          />
+          {nameError && <p style={styles.pwError}>{nameError}</p>}
+          <div style={styles.pwActions}>
+            <button style={styles.pwCancel} onClick={onNavigateHome}>Back</button>
+            <button style={styles.pwSubmit} onClick={submitUserName}>Continue</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (pwGate || (yjsReady && sessionPassword && !accessGranted)) {
     return (

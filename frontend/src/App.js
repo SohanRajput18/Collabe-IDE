@@ -73,6 +73,7 @@ export default function App() {
   if (sessionId) {
     return (
       <EditorPage
+        key={sessionId}
         sessionId={sessionId}
         onNavigateHome={() => navigateTo("/")}
       />

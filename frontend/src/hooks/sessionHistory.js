@@ -3,6 +3,7 @@
 
 const STORAGE_KEY = "collab-ide-history";
 const MAX_ENTRIES = 20;
+const HISTORY_EVENT = "collab-ide-history-changed";
 
 function readHistory() {
   try {
@@ -15,6 +16,7 @@ function readHistory() {
 function writeHistory(entries) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+    window.dispatchEvent(new Event(HISTORY_EVENT));
   } catch {}
 }
 
@@ -47,6 +49,11 @@ export function upsertSession({ sessionId, name, language, isOwner }) {
   writeHistory(entries.slice(0, MAX_ENTRIES));
 }
 
+export function touchSession(sessionId, updates = {}) {
+  if (!sessionId) return;
+  upsertSession({ sessionId, ...updates });
+}
+
 export function renameSession(sessionId, newName) {
   const entries = readHistory();
   const idx = entries.findIndex((e) => e.sessionId === sessionId);
@@ -58,4 +65,13 @@ export function renameSession(sessionId, newName) {
 
 export function removeSession(sessionId) {
   writeHistory(readHistory().filter((e) => e.sessionId !== sessionId));
+}
+
+export function subscribeHistory(listener) {
+  window.addEventListener(HISTORY_EVENT, listener);
+  window.addEventListener("storage", listener);
+  return () => {
+    window.removeEventListener(HISTORY_EVENT, listener);
+    window.removeEventListener("storage", listener);
+  };
 }

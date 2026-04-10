@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { getHistory, renameSession, removeSession } from "../hooks/sessionHistory";
+import { getHistory, renameSession, removeSession, subscribeHistory } from "../hooks/sessionHistory";
 
 const LANG_COLOUR = {
   javascript: "#f59e0b",
@@ -31,13 +31,16 @@ export default function SessionSidebar({ currentSessionId, onNavigate }) {
   const [editValue, setEditValue] = useState("");
   const [collapsed, setCollapsed] = useState(false);
 
-  const refresh = useCallback(() => setEntries(getHistory()), [getHistory]);
+  const refresh = useCallback(() => setEntries(getHistory()), []);
 
   useEffect(() => {
     refresh();
-    // Refresh every 30s so "time ago" stays fresh
+    const unsubscribe = subscribeHistory(refresh);
     const t = setInterval(refresh, 30000);
-    return () => clearInterval(t);
+    return () => {
+      unsubscribe();
+      clearInterval(t);
+    };
   }, [refresh, currentSessionId]);
 
   const startEdit = (e, entry) => {

@@ -90,7 +90,7 @@ app.get("/api/sessions/:sessionId", (req, res) => {
 });
 
 // ─── Start ────────────────────────────────────────────────────────────────────
-const PORT = process.env.PORT || 4000;
+const PORT = process.env.PORT;
 server.listen(PORT, () => {
   console.log(`\n🚀 Backend running on http://localhost:${PORT}`);
   console.log(`   WS endpoint: ws://localhost:${PORT}/session/<id>\n`);

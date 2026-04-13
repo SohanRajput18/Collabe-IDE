@@ -11,16 +11,22 @@ const USER_COLOURS = [
   "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16",
 ];
 
-const USER_PROFILE_KEY = "collab-ide-user-profile";
+const USER_PROFILE_PREFIX = "collab-ide-user-profile";
 const USER_CLIENT_ID_KEY = "collab-ide-user-client-id";
 
 function randomColour() {
   return USER_COLOURS[Math.floor(Math.random() * USER_COLOURS.length)];
 }
 
-function readStoredProfile() {
+function getUserProfileKey(sessionId) {
+  return `${USER_PROFILE_PREFIX}-${sessionId}`;
+}
+
+function readStoredProfile(sessionId) {
   try {
-    return JSON.parse(sessionStorage.getItem(USER_PROFILE_KEY) || "null");
+    const key = getUserProfileKey(sessionId);
+    const stored = localStorage.getItem(key) || sessionStorage.getItem(key);
+    return JSON.parse(stored || "null");
   } catch {
     return null;
   }
@@ -39,8 +45,8 @@ function getOrCreateClientId() {
   }
 }
 
-function buildUser() {
-  const profile = readStoredProfile();
+function buildUser(sessionId) {
+  const profile = readStoredProfile(sessionId);
   return {
     name: profile?.name || "",
     colour: profile?.colour || randomColour(),
@@ -48,10 +54,10 @@ function buildUser() {
   };
 }
 
-function persistUserProfile(user) {
+function persistUserProfile(sessionId, user) {
   try {
-    sessionStorage.setItem(
-      USER_PROFILE_KEY,
+    localStorage.setItem(
+      getUserProfileKey(sessionId),
       JSON.stringify({ name: user.name, colour: user.colour })
     );
   } catch {
@@ -71,13 +77,17 @@ export function useYjsSession(sessionId) {
   const [meta, setMetaState] = useState({});
   const [awareness, setAwareness] = useState(null);
   const [yjsReady, setYjsReady] = useState(false);
-  const [user, setUser] = useState(buildUser);
+  const [user, setUser] = useState(() => buildUser(sessionId));
 
   const userRef = useRef(user);
 
   useEffect(() => {
     userRef.current = user;
   }, [user]);
+
+  useEffect(() => {
+    setUser(buildUser(sessionId));
+  }, [sessionId]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -159,7 +169,7 @@ export function useYjsSession(sessionId) {
     const trimmed = name.trim();
     setUser((currentUser) => {
       const nextUser = { ...currentUser, name: trimmed };
-      persistUserProfile(nextUser);
+      persistUserProfile(sessionId, nextUser);
       providerRef.current?.awareness.setLocalStateField("user", {
         name: nextUser.name,
         colour: nextUser.colour,
@@ -167,7 +177,7 @@ export function useYjsSession(sessionId) {
       });
       return nextUser;
     });
-  }, []);
+  }, [sessionId]);
 
   return {
     ydoc: ydocRef.current,

@@ -24,7 +24,7 @@ export function getHistory() {
   return readHistory().sort((a, b) => b.lastVisited - a.lastVisited);
 }
 
-export function upsertSession({ sessionId, name, language, isOwner }) {
+export function upsertSession({ sessionId, name, language, isOwner, touch = true }) {
   const entries = readHistory();
   const idx = entries.findIndex((e) => e.sessionId === sessionId);
   const now = Date.now();
@@ -34,7 +34,7 @@ export function upsertSession({ sessionId, name, language, isOwner }) {
       name:        name     ?? entries[idx].name,
       language:    language ?? entries[idx].language,
       isOwner:     isOwner  ?? entries[idx].isOwner,
-      lastVisited: now,
+      lastVisited: touch ? now : entries[idx].lastVisited,
     };
   } else {
     entries.unshift({

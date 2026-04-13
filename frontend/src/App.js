@@ -3,7 +3,7 @@ import HomeScreen from "./components/HomeScreen";
 import EditorPage from "./components/EditorPage";
 import { upsertSession } from "./hooks/sessionHistory";
 
-const API_BASE = process.env.REACT_APP_API_URL || "http://localhost:4000";
+const API_BASE = process.env.REACT_APP_API_URL;
 
 function getSessionFromURL() {
   const parts = window.location.pathname.split("/");
@@ -43,7 +43,7 @@ export default function App() {
       // Store password in sessionStorage so EditorPage can write it to Y.Map
       sessionStorage.setItem(`collab-ide-owner-${id}`, "true");
       if (password) {
-        sessionStorage.setItem(`collab-ide-pw-${id}`, password);
+        localStorage.setItem(`collab-ide-pw-${id}`, password);
       }
 
       navigateTo(`/session/${id}`);
@@ -52,20 +52,17 @@ export default function App() {
       upsertSession({ sessionId: id, name: name || `Session ${id}`, isOwner: true });
       sessionStorage.setItem(`collab-ide-owner-${id}`, "true");
       if (password) {
-        sessionStorage.setItem(`collab-ide-pw-${id}`, password);
+        localStorage.setItem(`collab-ide-pw-${id}`, password);
       }
       navigateTo(`/session/${id}`);
     }
   };
 
   const handleJoin = (id, password) => {
-    // Save/update history as visitor
-    upsertSession({ sessionId: id, name: `Session ${id}`, isOwner: false });
-    sessionStorage.removeItem(`collab-ide-owner-${id}`);
+    // Preserve any existing friendly session name when revisiting from history.
+    upsertSession({ sessionId: id, isOwner: false });
     if (password) {
-      sessionStorage.setItem(`collab-ide-pw-${id}`, password);
-    } else {
-      sessionStorage.removeItem(`collab-ide-pw-${id}`);
+      localStorage.setItem(`collab-ide-pw-${id}`, password);
     }
     navigateTo(`/session/${id}`);
   };

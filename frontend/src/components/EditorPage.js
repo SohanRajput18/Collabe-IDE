@@ -71,6 +71,14 @@ func main() {
 }`,
 };
 
+const LANGUAGE_EXTENSION = {
+  javascript: "js",
+  typescript: "ts",
+  python: "py",
+  cpp: "cpp",
+  go: "go",
+};
+
 export default function EditorPage({ sessionId, onNavigateHome }) {
   const {
     ytext,
@@ -99,9 +107,13 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
   const [nameError, setNameError] = useState("");
 
   const sessionPassword = meta.password || null;
-  const storedPassword = sessionStorage.getItem(`collab-ide-pw-${sessionId}`) || "";
+  const storedPassword =
+    localStorage.getItem(`collab-ide-pw-${sessionId}`) ||
+    sessionStorage.getItem(`collab-ide-pw-${sessionId}`) ||
+    "";
   const isOwner = sessionStorage.getItem(`collab-ide-owner-${sessionId}`) === "true";
   const needsUserName = !user?.name?.trim();
+  const editorPath = `/${sessionId}.${LANGUAGE_EXTENSION[language] || "txt"}`;
 
   useEffect(() => {
     setPwGate(false);
@@ -140,7 +152,7 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
 
   const checkPassword = () => {
     if (pwInput === sessionPassword) {
-      sessionStorage.setItem(`collab-ide-pw-${sessionId}`, pwInput);
+      localStorage.setItem(`collab-ide-pw-${sessionId}`, pwInput);
       setAccessGranted(true);
       setPwGate(false);
       setPwError("");
@@ -176,13 +188,6 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
   }, [ytext, awareness, yjsReady, language]);
 
   useEffect(() => {
-    tryBind();
-  }, [tryBind]);
-
-  useEffect(() => {
-    bindingRef.current?.destroy();
-    bindingRef.current = null;
-
     return () => {
       bindingRef.current?.destroy();
       bindingRef.current = null;
@@ -194,8 +199,12 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
   }, [sessionId]);
 
   useEffect(() => {
+    tryBind();
+  }, [tryBind]);
+
+  useEffect(() => {
     if (sessionId && language) {
-      upsertSession({ sessionId, language });
+      upsertSession({ sessionId, language, touch: false });
     }
   }, [sessionId, language]);
 
@@ -367,6 +376,8 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
           )}
 
           <Editor
+            key={editorPath}
+            path={editorPath}
             height="100%"
             language={language}
             defaultValue=""

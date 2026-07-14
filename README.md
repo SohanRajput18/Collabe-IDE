@@ -1,140 +1,186 @@
-# collab.ide
+# Collab IDE
 
-Real-time collaborative code editor — React · Monaco · Yjs CRDT · Node.js WebSockets
+Collab IDE is a real-time collaborative code editor built for seamless pair programming and simultaneous editing. It solves the synchronization problem by combining Yjs CRDTs (Conflict-free Replicated Data Types) with WebSockets to guarantee conflict-free state resolution, live user cursor tracking, and persistent session histories across multiple browsers.
 
 ---
 
-## Project structure
+## Features
+
+* **Conflict-Free Collaboration:** Real-time synchronized editing powered by the Yjs YATA CRDT resolution algorithm.
+* **Live Cursors & Presence:** Visual tracking of other collaborators' editor selections, usernames, and dynamic avatar colors.
+* **Database-Synced Session History:** Sidebar tracking that logs user session details persistently in MongoDB, synchronizing custom session names across different browsers (e.g., Chrome and Edge).
+* **Multi-Language Support:** Instant syntax highlighting and default templates for JavaScript, TypeScript, Python, C++, and Go.
+* **Access Control:** Password-secured workspace sessions mapped directly to shared document states.
+* **Clipboard Interaction:** Glassmorphic toast notification feedback upon copying session links.
+
+---
+
+## Tech Stack
+
+### Frontend
+* **Core:** React (Create React App), Vanilla CSS
+* **Code Editor:** Monaco Editor (`@monaco-editor/react`)
+* **Real-time & CRDTs:** Yjs, `y-websocket`, `y-monaco`
+
+### Backend
+* **Runtime:** Node.js
+* **Framework:** Express
+* **WebSockets:** `ws` library
+* **Database:** MongoDB (via Mongoose)
+
+---
+
+## Architecture
 
 ```
-collab-ide/
-├── package.json              ← root: runs both frontend + backend together
-│
+┌────────────────────────┐         ┌────────────────────────┐
+│   Browser A (React)    │         │   Browser B (React)    │
+│  ┌──────────────────┐  │         │  ┌──────────────────┐  │
+│  │ Monaco Editor    │  │         │  │ Monaco Editor    │  │
+│  └────────┬─────────┘  │         │  └────────┬─────────┘  │
+│           │            │         │           │            │
+│      y-monaco          │         │      y-monaco          │
+│           │            │         │           │            │
+│         Y.Doc          │         │         Y.Doc          │
+│           │            │         │           │            │
+│   WebsocketProvider    │         │   WebsocketProvider    │
+└───────────┬────────────┘         └───────────┬────────────┘
+            │                                  │
+            │           WebSockets (WSS)       │
+            └───────────────┬──────────────────┘
+                            │
+                            ▼
+                ┌───────────────────────┐
+                │    Node.js Backend    │
+                │ ┌───────────────────┐ │
+                │ │ setupWSConnection │ │
+                │ └─────────┬─────────┘ │
+                │           │           │
+                │        MongoDB        │
+                │    (Persisted Meta)   │
+                └───────────────────────┘
+```
+
+* **CRDT Resolution:** Simultaneous inputs merge deterministically on the client-side. The backend hosts an in-memory document state to instantly sync new joiners with the complete document history.
+* **State & Metadata Sync:** While code content merges through Yjs, session metadata (like the custom session names, current programming languages, and passwords) is fetched and managed using REST APIs backed by MongoDB.
+
+---
+
+## Project Structure
+
+```
+collab-ide-deploy/
+├── package.json              # Root script runner for concurrent dev processes
 ├── backend/
-│   ├── package.json
-│   ├── index.js              ← Express + y-websocket Yjs CRDT server
-│   ├── .env.example
-│   └── .gitignore
-│
+│   ├── index.js              # Express app, websocket upgrade server, and Mongoose connection
+│   ├── package.json          # Node dependencies (express, ws, mongoose, dotenv)
+│   └── .env.example          # Template environment configurations
 └── frontend/
-    ├── package.json
-    ├── .env                  ← points to localhost:4000 for local dev
-    ├── .env.example
-    ├── .gitignore
-    ├── public/
-    │   └── index.html
-    └── src/
-        ├── index.js
-        ├── index.css
-        ├── App.js                        ← client-side router
-        ├── hooks/
-        │   └── useYjsSession.js          ← Y.Doc + WebsocketProvider + awareness
-        └── components/
-            ├── EditorPage.js             ← Monaco + MonacoBinding + CursorOverlay
-            ├── HomeScreen.js             ← create / join session
-            ├── Toolbar.js                ← top bar + language selector
-            ├── StatusBar.js              ← bottom bar: status, users, session ID
-            ├── LanguageSelector.js       ← 10-language dropdown
-            ├── CursorOverlay.js          ← floating name badges above cursors
-            └── UserPresence.js           ← avatar pills in toolbar
+    ├── package.json          # React config and proxy setup
+    ├── src/
+    │   ├── App.js            # Main application router
+    │   ├── hooks/
+    │   │   ├── useYjsSession.js   # Yjs provider initializer, awareness handler, and state watchers
+    │   │   └── sessionHistory.js  # Utility handlers for browser history storage
+    │   └── components/
+    │       ├── EditorPage.js      # Monaco Binding container & database-synchronizer
+    │       ├── SessionSidebar.js  # Sidebar displaying previous sessions and database rename logic
+    │       ├── StatusBar.js       # User list counter, status indicator, and copy toast
+    │       └── CursorOverlay.js   # Name tags rendering above remote cursor positions
 ```
 
 ---
 
-## Run locally
+## Environment Variables
 
-```bash
-# 1. Install all dependencies
-npm install
-npm run install:all
+### Backend (`/backend/.env`)
 
-# 2. Start both backend (port 4000) + frontend (port 3000)
-npm run dev
-```
+| Variable | Required | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `PORT` | No | Port the backend Express and WebSocket server runs on | `4000` |
+| `MONGODB_URI` | Yes | MongoDB Connection URL | `mongodb://localhost:27017/collab-ide` |
+| `FRONTEND_URL` | No | Frontend host address allowed for CORS policy requests | `http://localhost:3000` |
 
-Open http://localhost:3000 → click **+ New Session** → copy the URL → open in a second tab.
-Both tabs sync in real time with live cursors and no conflicts.
+### Frontend (`/frontend/.env`)
+
+| Variable | Required | Description | Default |
+| :--- | :--- | :--- | :--- |
+| `REACT_APP_API_URL` | Yes | Root URL of the backend REST endpoints | `http://localhost:4000` |
+| `REACT_APP_WS_URL` | Yes | Root URL of the backend WebSocket upgrade listener | `ws://localhost:4000` |
 
 ---
 
-## Deploy to production
+## Getting Started
 
-### Backend → Railway (recommended) or Render
+### Prerequisites
+* Node.js (v18+)
+* MongoDB running locally (default: `localhost:27017`) or a remote MongoDB Atlas URI
 
-1. Create a new project on [Railway](https://railway.app) or [Render](https://render.com)
-2. Connect your GitHub repo (or push just the `backend/` folder)
-3. Set the root directory to `backend`
-4. Start command: `node index.js`
-5. Add environment variable:
+### Installation
+
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/your-username/collab-ide.git
+   cd collab-ide
    ```
-   FRONTEND_URL=https://your-app.vercel.app
+
+2. **Install all dependencies (Frontend and Backend):**
+   ```bash
+   npm run install:all
    ```
-6. Railway/Render will give you a URL like `https://collab-ide-backend.railway.app`
 
-> **Important:** Railway and Render support WebSocket connections out of the box — no extra config needed.
+3. **Configure Environment Variables:**
+   * Create `/backend/.env` matching the schema in `backend/.env.example`.
+   * Create `/frontend/.env` pointing to your local backend server.
 
----
-
-### Frontend → Vercel
-
-1. Push your repo to GitHub
-2. Import project on [Vercel](https://vercel.com)
-3. Set **Root Directory** to `frontend`
-4. Add these environment variables in Vercel dashboard:
+4. **Run the Application:**
+   ```bash
+   npm run dev
    ```
-   REACT_APP_API_URL=https://your-backend.railway.app
-   REACT_APP_WS_URL=wss://your-backend.railway.app
-   ```
-   Note: use `wss://` (not `ws://`) for production — Railway/Render serve over HTTPS/WSS.
-5. Build command: `npm run build` (auto-detected)
-6. Output directory: `build` (auto-detected)
-7. Deploy
+   *The root dev script executes the frontend (port 3000) and backend (port 4000) concurrently.*
 
 ---
 
-### After deploy — test it
+## API Endpoints
 
-1. Open your Vercel URL
-2. Create a session
-3. Copy the URL and open in a second browser or incognito tab
-4. Type in both — live cursors, no conflicts ✅
+### `POST /api/sessions`
+* **Purpose:** Creates a new collaborative session.
+* **Request Body:**
+  ```json
+  {
+    "name": "Custom Session Name",
+    "password": "optionalPassword",
+    "language": "javascript"
+  }
+  ```
+* **Response:** `{ "sessionId": "string", "name": "string", "language": "string" }`
+
+### `GET /api/sessions/:sessionId`
+* **Purpose:** Fetches metadata details for the specified session.
+* **Response:**
+  ```json
+  {
+    "sessionId": "fd5e9ea5",
+    "name": "Custom Session Name",
+    "language": "javascript",
+    "hasPassword": true,
+    "lastVisited": "2026-07-14T10:06:14.303Z"
+  }
+  ```
+
+### `PATCH /api/sessions/:sessionId`
+* **Purpose:** Modifies session attributes (e.g., renames the session or changes the active workspace language).
+* **Request Body:**
+  ```json
+  {
+    "name": "Updated Name",
+    "language": "python"
+  }
+  ```
 
 ---
 
-## How it works
+## Security
 
-```
-Browser A                           Browser B
-  Y.Doc ─── MonacoBinding               Y.Doc ─── MonacoBinding
-     │                                     │
-  WebsocketProvider ─── WSS ─── WebsocketProvider
-                           │
-                    backend/index.js
-                    setupWSConnection()
-                    (y-websocket)
-                           │
-                    In-memory Yjs doc
-                    (authoritative for late joiners)
-```
-
-**CRDT = no conflicts, ever.**
-Every character has a unique ID + reference to its neighbours at insertion time.
-Two simultaneous edits at the same position are resolved deterministically — both
-clients converge to the same result with zero server coordination.
-
-**Awareness = live cursors.**
-Each client broadcasts `{ user: { name, colour }, cursor: { anchor, head } }` through
-the same WebSocket connection. y-monaco renders remote cursors inside Monaco.
-
----
-
-## Tech stack
-
-| Layer | Tech |
-|---|---|
-| Editor | Monaco Editor (`@monaco-editor/react`) |
-| CRDT sync | Yjs + y-websocket + y-monaco |
-| Backend | Node.js + Express + ws |
-| Frontend | React (Create React App) |
-| Deploy: frontend | Vercel |
-| Deploy: backend | Railway or Render |
+* **Shared Session Password Protection:** Access to specific workspaces can be restricted behind password gates. Correct passwords are saved locally to `sessionStorage`/`localStorage` to authenticate Yjs CRDT bindings.
+* **Secure API Transmissions:** Passwords stored in MongoDB are validated locally. The REST API only transmits boolean indicators (`hasPassword: true`) without exposing passwords in GET payloads.

@@ -27,7 +27,11 @@ export default function App() {
 
   const handleCreate = async ({ name, password }) => {
     try {
-      const res  = await fetch(`${API_BASE}/api/sessions`, { method: "POST" });
+      const res  = await fetch(`${API_BASE}/api/sessions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, password, language: "javascript" }),
+      });
       const data = await res.json();
       const id   = data.sessionId;
 

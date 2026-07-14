@@ -9,6 +9,9 @@ import CursorOverlay from "./CursorOverlay";
 import UserPresence from "./UserPresence";
 import SessionSidebar from "./SessionSidebar";
 
+const API_BASE = process.env.REACT_APP_API_URL || "";
+
+
 const STARTER = {
   javascript: `// collab.ide - open this URL in another tab to collaborate!
 // Both cursors are live. Type simultaneously with no conflicts.
@@ -123,6 +126,35 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
     setNameInput(user?.name || "");
     setNameError("");
   }, [sessionId]);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    let active = true;
+
+    const fetchSession = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/api/sessions/${sessionId}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (active && data) {
+          upsertSession({
+            sessionId,
+            name: data.name,
+            language: data.language,
+            touch: true,
+          });
+        }
+      } catch (err) {
+        console.error("Failed to fetch session metadata from server:", err);
+      }
+    };
+
+    fetchSession();
+    return () => {
+      active = false;
+    };
+  }, [sessionId]);
+
 
   useEffect(() => {
     if (!yjsReady || !isOwner || !storedPassword) return;
@@ -278,9 +310,20 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
     tryBind();
   }, [tryBind]);
 
-  const handleLanguageChange = useCallback((lang) => {
+  const handleLanguageChange = useCallback(async (lang) => {
     setLanguage(lang);
     touchSession(sessionId, { language: lang });
+
+    try {
+      await fetch(`${API_BASE}/api/sessions/${sessionId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language: lang }),
+      });
+    } catch (err) {
+      console.error("Failed to sync language update to server:", err);
+    }
+
     if (ytext && editorRef.current) {
       const current = editorRef.current.getValue().trim();
       const isDefault = Object.values(STARTER).some((sample) => sample.trim() === current);
@@ -289,7 +332,7 @@ export default function EditorPage({ sessionId, onNavigateHome }) {
         ytext.insert(0, STARTER[lang] ?? "");
       }
     }
-  }, [setLanguage, ytext]);
+  }, [sessionId, setLanguage, ytext]);
 
   if (needsUserName) {
     return (

@@ -1,5 +1,5 @@
 // frontend/src/components/StatusBar.js
-import React from "react";
+import React, { useState, useEffect } from "react";
 
 const STATUS_CONFIG = {
   connecting:   { label: "Connecting…", color: "#f59e0b", pulse: true  },
@@ -10,8 +10,18 @@ const STATUS_CONFIG = {
 
 export default function StatusBar({ status, sessionId, userCount, language, userName, userColour }) {
   const cfg = STATUS_CONFIG[status] ?? STATUS_CONFIG.connecting;
+  const [showToast, setShowToast] = useState(false);
 
-  const copyLink = () => navigator.clipboard.writeText(window.location.href);
+  useEffect(() => {
+    if (!showToast) return;
+    const timer = setTimeout(() => setShowToast(false), 2000);
+    return () => clearTimeout(timer);
+  }, [showToast]);
+
+  const copyLink = () => {
+    navigator.clipboard.writeText(window.location.href);
+    setShowToast(true);
+  };
 
   return (
     <div style={styles.bar}>
@@ -51,6 +61,18 @@ export default function StatusBar({ status, sessionId, userCount, language, user
           </div>
         )}
       </div>
+
+      {/* Toast Notification */}
+      {showToast && (
+        <div className="toast-container">
+          <div className="toast">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#10b981" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="20 6 9 17 4 12"></polyline>
+            </svg>
+            <span>Link copied to clipboard</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

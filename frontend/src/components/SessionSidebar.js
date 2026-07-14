@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { getHistory, renameSession, removeSession, subscribeHistory } from "../hooks/sessionHistory";
 
+const API_BASE = process.env.REACT_APP_API_URL || "";
+
 const LANG_COLOUR = {
   javascript: "#f59e0b",
   typescript: "#3b82f6",
@@ -49,8 +51,20 @@ export default function SessionSidebar({ currentSessionId, onNavigate }) {
     setEditValue(entry.name);
   };
 
-  const commitEdit = (sessionId) => {
-    if (editValue.trim()) renameSession(sessionId, editValue.trim());
+  const commitEdit = async (sessionId) => {
+    const trimmed = editValue.trim();
+    if (trimmed) {
+      renameSession(sessionId, trimmed);
+      try {
+        await fetch(`${API_BASE}/api/sessions/${sessionId}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: trimmed }),
+        });
+      } catch (err) {
+        console.error("Failed to sync rename to server:", err);
+      }
+    }
     setEditingId(null);
     refresh();
   };
